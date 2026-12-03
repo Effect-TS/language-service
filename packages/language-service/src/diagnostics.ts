@@ -38,6 +38,7 @@ import { instanceOfSchema } from "./diagnostics/instanceOfSchema.js"
 import { layerMergeAllWithDependencies } from "./diagnostics/layerMergeAllWithDependencies.js"
 import { lazyPromiseInEffectSync } from "./diagnostics/lazyPromiseInEffectSync.js"
 import { leakingRequirements } from "./diagnostics/leakingRequirements.js"
+import { matchValueTags } from "./diagnostics/matchValueTags.js"
 import { missedPipeableOpportunity } from "./diagnostics/missedPipeableOpportunity.js"
 import { missingEffectContext } from "./diagnostics/missingEffectContext.js"
 import { missingEffectError } from "./diagnostics/missingEffectError.js"
@@ -153,5 +154,6 @@ export const diagnostics = [
   globalRandom,
   globalRandomInEffect,
   globalTimers,
-  globalTimersInEffect
+  globalTimersInEffect,
+  matchValueTags
 ]
