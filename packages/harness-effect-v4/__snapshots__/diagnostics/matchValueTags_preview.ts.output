@@ -1,0 +1,5 @@
+Match.value(event).pipe(Match.tagsExhaustive({
+  Read: (read) => read.bytes,
+  Close: () => 0
+}))
+7:38 - 10:3 | 0 | Use `Match.valueTags` to match a value exhaustively by tag in one call.    effect(matchValueTags)
