@@ -1,2 +1,8 @@
 effectWithServices
 10:62 - 10:80 | 1 | This Effect requires a service that is missing from the expected Effect context: `ServiceA`.    effect(missingEffectContext)
+
+work
+15:2 - 15:6 | 1 | This Effect requires a service that is missing from the expected Effect context: `ServiceA`.    effect(missingEffectContext)
+
+work
+21:4 - 21:8 | 1 | This Effect requires a service that is missing from the expected Effect context: `Exclude<R, string>`.    effect(missingEffectContext)
