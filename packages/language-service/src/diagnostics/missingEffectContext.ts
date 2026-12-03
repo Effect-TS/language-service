@@ -6,6 +6,7 @@ import * as Nano from "../core/Nano.js"
 import * as TypeCheckerApi from "../core/TypeCheckerApi.js"
 import * as TypeCheckerUtils from "../core/TypeCheckerUtils.js"
 import * as TypeParser from "../core/TypeParser.js"
+import * as TypeScriptApi from "../core/TypeScriptApi.js"
 
 export const missingEffectContext = LSP.createDiagnostic({
   name: "missingEffectContext",
@@ -17,6 +18,7 @@ export const missingEffectContext = LSP.createDiagnostic({
   supportedEffect: ["v3", "v4"],
   apply: Nano.fn("missingEffectContext.apply")(function*(sourceFile, report) {
     const typeChecker = yield* Nano.service(TypeCheckerApi.TypeCheckerApi)
+    const program = yield* Nano.service(TypeScriptApi.TypeScriptProgram)
     const typeParser = yield* Nano.service(TypeParser.TypeParser)
     const typeCheckerUtils = yield* Nano.service(TypeCheckerUtils.TypeCheckerUtils)
 
@@ -35,7 +37,22 @@ export const missingEffectContext = LSP.createDiagnostic({
           typeCheckerUtils.getMissingTypeEntriesInTargetType(
             realEffect.R,
             expectedEffect.R
-          )
+          ).filter((type) => {
+            // A deferred Exclude<T, U> can require at most T, even when the
+            // checker cannot compare the unresolved conditional directly.
+            let bound = type
+            while (
+              bound.aliasSymbol?.name === "Exclude" &&
+              bound.aliasSymbol.declarations?.some((decl) =>
+                program.isSourceFileDefaultLibrary(decl.getSourceFile())
+              ) &&
+              bound.aliasTypeArguments?.length === 2
+            ) {
+              bound = bound.aliasTypeArguments[0]
+              if (typeChecker.isTypeAssignableTo(bound, expectedEffect.R)) return false
+            }
+            return true
+          })
         )
       )
 
