@@ -1,0 +1,5 @@
+Effect.runFork
+4:16 - 4:30 | 2 | `Effect.runFork` is called inside an existing Effect context. Use `yield* Effect.forkChild(...)` to start a child fiber, or `yield* Effect.forkDetach(...)` if the fiber must outlive its parent.    effect(runEffectInsideEffect)
+
+Effect.runFork
+5:25 - 5:39 | 2 | `Effect.runFork` is called inside an Effect with a separate services invocation. In this context, child Effects run with the surrounding services, which can be accessed through `Effect.context` and `Effect.runForkWith`.    effect(runEffectInsideEffect)
