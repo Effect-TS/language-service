@@ -1409,6 +1409,27 @@
       }
     },
     {
+      "name": "matchValueTags",
+      "group": "style",
+      "description": "Suggests Match.valueTags for an exhaustive tag match on a value",
+      "defaultSeverity": "suggestion",
+      "fixable": true,
+      "supportedEffect": [
+        "v3",
+        "v4"
+      ],
+      "preview": {
+        "sourceText": "import { Match } from \"effect\"\n\ntype Event = { readonly _tag: \"Read\"; readonly bytes: number } | { readonly _tag: \"Close\" }\n\nexport const size = (event: Event) => Match.value(event).pipe(Match.tagsExhaustive({\n  Read: (read) => read.bytes,\n  Close: () => 0\n}))\n",
+        "diagnostics": [
+          {
+            "start": 163,
+            "end": 260,
+            "text": "Use `Match.valueTags` to match a value exhaustively by tag in one call.    effect(matchValueTags)"
+          }
+        ]
+      }
+    },
+    {
       "name": "missedPipeableOpportunity",
       "group": "style",
       "description": "Enforces the use of pipeable style for nested function calls",
