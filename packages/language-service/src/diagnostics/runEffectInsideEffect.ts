@@ -266,10 +266,14 @@ export const runEffectInsideEffect = LSP.createDiagnostic({
             }]
           })
         } else {
+          const prefix = `\`${nodeText}\` is called inside an existing Effect context.`
+          const childFork = supportedEffect === "v4" ? "forkChild" : "fork"
+          const detachedFork = supportedEffect === "v4" ? "forkDetach" : "forkDaemon"
           report({
             location: node.expression,
-            messageText:
-              `\`${nodeText}\` is called inside an existing Effect context. Here, the inner Effect can be used directly.`,
+            messageText: isEffectRunCall.value.methodName === "runFork"
+              ? `${prefix} Use \`yield* Effect.${childFork}(...)\` to start a child fiber, or \`yield* Effect.${detachedFork}(...)\` if the fiber must outlive its parent.`
+              : `${prefix} Here, the inner Effect can be used directly.`,
             fixes: []
           })
         }
