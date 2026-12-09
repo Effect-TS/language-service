@@ -5,7 +5,6 @@ import * as NodeServices from "@effect/platform-node/NodeServices"
 import { Command } from "effect/cli"
 import * as Console from "effect/Console"
 import * as Effect from "effect/Effect"
-import * as Layer from "effect/Layer"
 import packageJson from "../package.json"
 import { check } from "./cli/check"
 import { codegen } from "./cli/codegen"
@@ -19,6 +18,8 @@ import { setup } from "./cli/setup"
 import { unpatch } from "./cli/unpatch"
 import { TypeScriptContext } from "./cli/utils"
 
+const typeScriptLayer = TypeScriptContext.live(process.cwd())
+
 const cliCommand = Command.make(
   "effect-language-service",
   {},
@@ -26,7 +27,7 @@ const cliCommand = Command.make(
 ).pipe(Command.withSubcommands([
   {
     group: "Getting started",
-    commands: [setup, config]
+    commands: [setup.pipe(Command.provide(typeScriptLayer)), config.pipe(Command.provide(typeScriptLayer))]
   },
   {
     group: "Diagnostics at compile-time",
@@ -34,11 +35,15 @@ const cliCommand = Command.make(
   },
   {
     group: "Diagnostics",
-    commands: [diagnostics, quickfixes, codegen]
+    commands: [
+      diagnostics.pipe(Command.provide(typeScriptLayer)),
+      quickfixes.pipe(Command.provide(typeScriptLayer)),
+      codegen.pipe(Command.provide(typeScriptLayer))
+    ]
   },
   {
     group: "Project utilities",
-    commands: [overview, layerInfo]
+    commands: [overview.pipe(Command.provide(typeScriptLayer)), layerInfo.pipe(Command.provide(typeScriptLayer))]
   }
 ]))
 
@@ -46,9 +51,7 @@ const main = Command.run(cliCommand, {
   version: packageJson.version
 })
 
-const cliLayers = Layer.merge(NodeServices.layer, TypeScriptContext.live(process.cwd()))
-
 NodeRuntime.runMain(
-  main.pipe(Effect.provide(cliLayers)),
+  main.pipe(Effect.provide(NodeServices.layer)),
   { disableErrorReporting: false }
 )

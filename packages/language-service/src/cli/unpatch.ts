@@ -1,7 +1,7 @@
 import { Command, Flag } from "effect/cli"
 import * as Effect from "effect/Effect"
 import * as FileSystem from "effect/FileSystem"
-import { getModuleFilePath, getSourceFileText, getUnpatchedSourceFile } from "./utils"
+import { getModuleFilePath, getSourceFileText, getUnpatchedSourceText } from "./utils"
 
 const LOCAL_TYPESCRIPT_DIR = "./node_modules/typescript"
 
@@ -33,10 +33,12 @@ export const unpatch = Command.make(
       const sourceText = yield* getSourceFileText(filePath)
 
       yield* Effect.logDebug(`Unpatching ${filePath}...`)
-      const sourceFile = yield* getUnpatchedSourceFile(filePath, sourceText)
+      const unpatchedText = yield* getUnpatchedSourceText(filePath, sourceText)
 
-      yield* Effect.logDebug(`Writing ${filePath}...`)
-      yield* fs.writeFileString(filePath, sourceFile.text)
+      if (unpatchedText !== sourceText) {
+        yield* Effect.logDebug(`Writing ${filePath}...`)
+        yield* fs.writeFileString(filePath, unpatchedText)
+      }
 
       yield* Effect.logInfo(`${filePath} unpatched successfully.`)
     }
