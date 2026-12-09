@@ -3,7 +3,7 @@ import * as Array from "effect/Array"
 import { Command, Flag } from "effect/cli"
 import * as Effect from "effect/Effect"
 import * as FileSystem from "effect/FileSystem"
-import { extractAppliedEffectLspPatches, getModuleFilePath, getPackageJsonData, TypeScriptContext } from "./utils"
+import { extractAppliedEffectLspPatches, getModuleFilePath, getPackageJsonData } from "./utils"
 
 const LOCAL_TYPESCRIPT_DIR = "./node_modules/typescript"
 
@@ -17,7 +17,6 @@ export const check = Command.make(
   { dirPath },
   Effect.fn("check")(function*({ dirPath }) {
     const fs = yield* FileSystem.FileSystem
-    const ts = yield* TypeScriptContext
 
     // read my data
     const { version: effectLspVersion } = yield* getPackageJsonData(__dirname)
@@ -35,11 +34,10 @@ export const check = Command.make(
 
       yield* Effect.logDebug(`Reading ${moduleName} from ${filePath}...`)
       const sourceText = yield* fs.readFileString(filePath)
-      const sourceFile = ts.createSourceFile(filePath, sourceText, ts.ScriptTarget.ES2022, true)
 
       // construct the patches to apply
       yield* Effect.logDebug(`Collecting patches for ${moduleName}...`)
-      const { patches } = yield* extractAppliedEffectLspPatches(sourceFile)
+      const { patches } = yield* extractAppliedEffectLspPatches(filePath, sourceText)
 
       const patchesVersion = pipe(patches, Array.map((patch) => patch.version), Array.dedupe)
 

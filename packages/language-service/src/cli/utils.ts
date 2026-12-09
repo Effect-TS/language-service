@@ -9,7 +9,6 @@ import * as Predicate from "effect/Predicate"
 import * as Result from "effect/Result"
 import * as Schema from "effect/Schema"
 import type * as ts from "typescript"
-import * as TypeScriptUtils from "../core/TypeScriptUtils"
 
 const PackageJsonSchema = Schema.Struct({
   name: Schema.String,
@@ -123,12 +122,15 @@ export const getModuleFilePath = Effect.fn("getModuleFilePath")(
 )
 
 export const getTypeScriptApisUtils = Effect.fn("getTypeScriptApisFile")(
-  function*(dirPath: string) {
-    const filePath = yield* getModuleFilePath(dirPath, "typescript")
-    const sourceText = yield* getSourceFileText(filePath)
-    const sourceFile = yield* getUnpatchedSourceFile(filePath, sourceText)
+  function*(dirPath: string, unpatchedSourceText?: string) {
+    let sourceText = unpatchedSourceText
+    if (sourceText === undefined) {
+      const filePath = yield* getModuleFilePath(dirPath, "typescript")
+      const rawSourceText = yield* getSourceFileText(filePath)
+      sourceText = yield* getUnpatchedSourceText(filePath, rawSourceText)
+    }
     const bodyWithoutBundlerComment = yield* omitBundlerSourceFileComment(
-      sourceFile.text.split("\n").map((line) => `    ${line}`).join("\n")
+      sourceText.split("\n").map((line) => `    ${line}`).join("\n")
     )
     const patchWithWrappingFunction = `
 var _effectLspTypeScriptApis = undefined;
@@ -212,60 +214,66 @@ export const makeEffectLspPatchChange = Effect.fn("makeEffectLspPatchChange")(
 )
 
 export const extractAppliedEffectLspPatches = Effect.fn("extractAppliedEffectLspPatches")(
-  function*(sourceFile: ts.SourceFile) {
-    const ts = yield* TypeScriptContext
-    const tsUtils = TypeScriptUtils.makeTypeScriptUtils(ts)
-
-    const regex = /@effect-lsp-patch(?:\s+)([a-zA-Z0-9+=/]+)/gm
-    let match: RegExpExecArray | null
+  function*(filePath: string, sourceText: string) {
     const patches: Array<AppliedPatchMetadata> = []
     const revertChanges: Array<ts.TextChange> = []
-    while ((match = regex.exec(sourceFile.text)) !== null) {
-      const commentTextMetadata = match[1]
-      const commentRange = tsUtils.getCommentAtPosition(sourceFile, match.index)
-      if (!commentRange) continue
-      const metadata = yield* decodeAppliedPatchMetadata(commentTextMetadata).pipe(
-        Effect.mapError((cause) => new CorruptedPatchedSourceFileError({ filePath: sourceFile.fileName, cause }))
+    if (!sourceText.includes("/* @effect-lsp-patch ")) {
+      return { patches, revertChanges }
+    }
+
+    const regex = /\/\* @effect-lsp-patch ([^*\r\n]+) \*\//g
+    let match: RegExpExecArray | null
+    let lastEnd = 0
+    while ((match = regex.exec(sourceText)) !== null) {
+      const commentStart = match.index
+      const commentEnd = commentStart + match[0].length
+      const metadata = yield* decodeAppliedPatchMetadata(match[1]!).pipe(
+        Effect.mapError((cause) => new CorruptedPatchedSourceFileError({ filePath, cause }))
       )
+      const start = commentStart - metadata.insertedPrefixLength
+      const length = metadata.insertedPrefixLength + metadata.insertedTextLength + 1 +
+        (commentEnd - commentStart)
+      const end = start + length
+      if (
+        metadata.insertedPrefixLength < 0 ||
+        metadata.insertedTextLength < 0 ||
+        start < lastEnd ||
+        end > sourceText.length
+      ) {
+        return yield* new CorruptedPatchedSourceFileError({
+          filePath,
+          cause: new Error("Invalid or overlapping @effect-lsp-patch metadata span")
+        })
+      }
       patches.push(metadata)
       revertChanges.push({
-        span: {
-          start: commentRange.pos - metadata.insertedPrefixLength,
-          length: metadata.insertedPrefixLength + metadata.insertedTextLength + 1 + commentRange.end - commentRange.pos
-        },
+        span: { start, length },
         newText: metadata.replacedText
       })
+      lastEnd = end
+      regex.lastIndex = end
     }
     return { patches, revertChanges }
   }
 )
 
 export const applyTextChanges = Effect.fn("applyTextChanges")(
-  function*(sourceText: string, patches: Array<ts.TextChange>) {
-    // create a copy of the patches as they will be re-sorted and shifted
-    const changes: Array<ts.TextChange> = patches.map((patch) => ({
-      newText: patch.newText,
-      span: { start: patch.span.start, length: patch.span.length }
-    }))
-    changes.sort((a, b) => a.span.start - b.span.start)
-    let newSourceText = sourceText
-
-    for (let i = 0; i < changes.length; i++) {
-      const change = changes[i]!
-      // replace the text
-      newSourceText = newSourceText.slice(0, change.span.start) + change.newText +
-        newSourceText.slice(change.span.start + change.span.length)
-
-      // adjust the text delta for the next changes
-      const changeDelta = change.newText.length - change.span.length
-      for (let j = i + 1; j < changes.length; j++) {
-        if (changes[j]!.span.start >= change.span.start) {
-          changes[j]!.span.start += changeDelta
-        }
+  function*(sourceText: string, patches: ReadonlyArray<ts.TextChange>) {
+    if (patches.length === 0) return sourceText
+    const changes = patches.slice().sort((a, b) => a.span.start - b.span.start)
+    const chunks: Array<string> = []
+    let cursor = 0
+    for (const change of changes) {
+      if (change.span.start > cursor) {
+        chunks.push(sourceText.slice(cursor, change.span.start))
       }
+      chunks.push(change.newText)
+      cursor = Math.max(cursor, change.span.start + change.span.length)
     }
-
-    return newSourceText
+    if (cursor < sourceText.length) {
+      chunks.push(sourceText.slice(cursor))
+    }
+    return chunks.join("")
   }
 )
 
@@ -274,55 +282,20 @@ export const getSourceFileText = Effect.fn("getSourceFileText")(function*(filePa
   return yield* fs.readFileString(filePath)
 })
 
-export const getUnpatchedSourceFile = Effect.fn("getUnpatchedSourceFile")(
+export const getUnpatchedSourceText = Effect.fn("getUnpatchedSourceText")(
   function*(filePath: string, sourceText: string) {
-    const ts = yield* TypeScriptContext
-
-    const sourceFile = ts.createSourceFile(
-      filePath,
-      sourceText,
-      ts.ScriptTarget.ES2022,
-      true
-    )
-    const { revertChanges } = yield* extractAppliedEffectLspPatches(sourceFile)
-    // if there are no revert changes, return the original source file
-    if (revertChanges.length === 0) return sourceFile
-    // create a new source file with the reverted changes
-    const newSourceText = yield* applyTextChanges(sourceText, revertChanges)
-    const newSourceFile = ts.createSourceFile(
-      filePath,
-      newSourceText,
-      ts.ScriptTarget.ES2022,
-      true
-    )
-    return newSourceFile
+    const { revertChanges } = yield* extractAppliedEffectLspPatches(filePath, sourceText)
+    if (revertChanges.length === 0) return sourceText
+    return yield* applyTextChanges(sourceText, revertChanges)
   }
 )
 
+const BUNDLER_SOURCE_FILE_COMMENT_REGEX =
+  /^[^\S\r\n\u2028\u2029]*\/\/[^\S\r\n\u2028\u2029]*src\/[^\r\n\u2028\u2029]*/gmi
+
 export const omitBundlerSourceFileComment = Effect.fn("omitBundlerSourceFileComment")(
   function*(originalSourceText: string) {
-    const ts = yield* TypeScriptContext
-
-    const deleteChanges: Array<ts.TextChange> = []
-    const sourceFile = ts.createSourceFile(
-      "file.ts",
-      originalSourceText,
-      ts.ScriptTarget.ES2022,
-      true
-    )
-    const lineStarts = sourceFile.getLineStarts()
-    const regex = /^\s*\/\/\s*src\//gmid
-    for (let i = 0; i < lineStarts.length; i++) {
-      const pos = lineStarts[i]
-      const end = i >= lineStarts.length ? sourceFile.text.length : lineStarts[i + 1]
-      if (sourceFile.text.substring(pos, end).match(regex)) {
-        deleteChanges.push({
-          span: { start: pos, length: end - 1 - pos },
-          newText: ""
-        })
-      }
-    }
-    return yield* applyTextChanges(sourceFile.text, deleteChanges)
+    return originalSourceText.replace(BUNDLER_SOURCE_FILE_COMMENT_REGEX, "")
   }
 )
 
