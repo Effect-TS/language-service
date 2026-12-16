@@ -1,0 +1,13 @@
+// code fix runEffectInsideEffect_fix  output for range 149 - 163
+import { Effect } from "effect"
+
+export const forked = Effect.gen(function*() {
+const effectContext = yield* Effect.context<never>()
+
+  const fiber = Effect.runFork(Effect.void)
+  const callback = () => Effect.runForkWith(effectContext)(Effect.void)
+  yield* Effect.void
+  return { fiber, callback }
+})
+
+export const outside = () => Effect.runFork(Effect.void)
