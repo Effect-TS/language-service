@@ -1,0 +1,5 @@
+M.value(event).pipe(M.tagsExhaustive({
+  A: (a) => String(a.n),
+  B: (b) => b.s
+}))
+5:22 - 8:3 | 2 | Use `Match.valueTags` to match a value exhaustively by tag in one call.    effect(matchValueTags)

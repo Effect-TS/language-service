@@ -2780,6 +2780,18 @@
           "default": "suggestion",
           "description": "Detects implementation services leaked in service methods Default severity: suggestion."
         },
+        "matchValueTags": {
+          "type": "string",
+          "enum": [
+            "off",
+            "error",
+            "warning",
+            "message",
+            "suggestion"
+          ],
+          "default": "suggestion",
+          "description": "Suggests Match.valueTags for an exhaustive tag match on a value Default severity: suggestion."
+        },
         "missedPipeableOpportunity": {
           "type": "string",
           "enum": [
