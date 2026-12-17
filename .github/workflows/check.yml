@@ -16,7 +16,7 @@ permissions: {}
 jobs:
   lint:
     name: Lint
-    runs-on: ubuntu-latest
+    runs-on: namespace-profile-linux-default
     steps:
       - uses: actions/checkout@v7
       - name: Install dependencies
