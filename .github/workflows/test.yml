@@ -16,11 +16,8 @@ permissions: {}
 jobs:
   test:
     name: Test ${{ matrix.harness }}
-    runs-on: namespace-profile-linux-default
-    env:
-      # V8 sizes its default heap from system memory; this keeps the 4 GB
-      # ceiling a 16 GB runner gets, which the v4 suite's workers need.
-      NODE_OPTIONS: --max-old-space-size=4096
+    # The v4 suite needs 16 GB.
+    runs-on: namespace-profile-default
     strategy:
       fail-fast: false
       matrix:
